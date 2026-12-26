@@ -20,6 +20,8 @@ NODES="
 2400:3200:baba::1
 "
 
+DOH_HOST="dns.alidns.com"
+
 TMP_RAW=$(mktemp 2>/dev/null || printf "/tmp/dns_bench_raw.%s" "$$")
 TMP_NUM=$(mktemp 2>/dev/null || printf "/tmp/dns_bench_num.%s" "$$")
 TMP_TXT=$(mktemp 2>/dev/null || printf "/tmp/dns_bench_txt.%s" "$$")
@@ -63,6 +65,56 @@ check_deps() {
   done
 }
 
+ping_ms() {
+  ip="$1"
+  out=""
+  case "$ip" in
+    *:*)
+      if command -v ping6 >/dev/null 2>&1; then
+        out=$(ping6 -c 3 -i 0.2 -W 1 "$ip" 2>/dev/null || true)
+      else
+        out=$(ping -6 -c 3 -i 0.2 -W 1 "$ip" 2>/dev/null || true)
+      fi
+      ;;
+    *)
+      out=$(ping -c 3 -i 0.2 -W 1 "$ip" 2>/dev/null || true)
+      ;;
+  esac
+  p=$(printf "%s\n" "$out" | awk -F'/' 'END {print ($5 != "" ? sprintf("%.1f", $5) : "")}')
+  if [ -n "$p" ]; then
+    printf "%s\n" "$p"
+  else
+    printf "超时\n"
+  fi
+}
+
+doh_ms() {
+  ip="$1"
+  extra_flag="$2"
+
+  case "$ip" in
+    *:*) fam_flag="-6" ;;
+    *)   fam_flag="-4" ;;
+  esac
+
+  # shellcheck disable=SC2086
+  res=$(curl $fam_flag $extra_flag -g -s -o /dev/null \
+    --resolve "${DOH_HOST}:443:${ip}" \
+    -w "%{http_code} %{time_total}" \
+    --connect-timeout 2 -m 2 \
+    -H "accept: application/dns-json" \
+    "https://${DOH_HOST}/dns-query" 2>/dev/null || true)
+
+  code=$(printf "%s" "$res" | awk '{print $1}')
+  t_s=$(printf "%s" "$res" | awk '{print $2}')
+
+  if [ -n "$code" ] && [ "$code" != "000" ] && [ -n "$t_s" ] && [ "$t_s" != "0.000000" ] && [ "$t_s" != "0" ]; then
+    awk -v t="$t_s" 'BEGIN {printf "%.1f", t*1000}'
+  else
+    printf "不支持/超时\n"
+  fi
+}
+
 run_test() {
   check_deps
   calc_h3_support
@@ -82,34 +134,19 @@ run_test() {
     fi
 
     # 1. Ping 延迟
-    p=$(ping -c 3 -i 0.2 -W 1 "$ip" 2>/dev/null | awk -F'/' 'END {print ($5 != "" ? sprintf("%.1f", $5) : "超时")}')
-    [ -z "$p" ] && p="超时"
+    p=$(ping_ms "$ip")
 
     case "$ip" in
       *:*) url_ip="[$ip]" ;;
       *)   url_ip="$ip" ;;
     esac
 
-    # 2. DoH (HTTP/2) 延迟
-    h2_s=$(curl -g -s -o /dev/null -w "%{time_total}" --connect-timeout 2 -m 2 \
-      -H "accept: application/dns-json" \
-      "https://${url_ip}/dns-query?name=baidu.com&type=A" 2>/dev/null || true)
-    if [ -n "$h2_s" ] && [ "$h2_s" != "0.000000" ] && [ "$h2_s" != "0" ]; then
-      h2=$(awk -v t="$h2_s" 'BEGIN {printf "%.1f", t*1000}')
-    else
-      h2="不支持/超时"
-    fi
+    # 2. DoH (HTTP/2) 延迟（域名 + --resolve 绑定 IP）
+    h2=$(doh_ms "$ip" "")
 
-    # 3. DoH (HTTP/3 / QUIC) 延迟
+    # 3. DoH (HTTP/3 / QUIC) 延迟（域名 + --resolve 绑定 IP）
     if [ "$H3_SUPPORTED" -eq 1 ]; then
-      h3_s=$(curl -g --http3-only -s -o /dev/null -w "%{time_total}" --connect-timeout 2 -m 2 \
-        -H "accept: application/dns-json" \
-        "https://${url_ip}/dns-query?name=baidu.com&type=A" 2>/dev/null || true)
-      if [ -n "$h3_s" ] && [ "$h3_s" != "0.000000" ] && [ "$h3_s" != "0" ]; then
-        h3=$(awk -v t="$h3_s" 'BEGIN {printf "%.1f", t*1000}')
-      else
-        h3="不支持/超时"
-      fi
+      h3=$(doh_ms "$ip" "--http3-only")
     else
       h3="缺H3模块"
     fi
@@ -118,9 +155,9 @@ run_test() {
     if command -v openssl >/dev/null 2>&1; then
       t1=$(now_ms)
       if command -v timeout >/dev/null 2>&1; then
-        tls_cmd="timeout 2 openssl s_client -connect ${url_ip}:853 -servername dns.alidns.com"
+        tls_cmd="timeout 2 openssl s_client -connect ${url_ip}:853 -servername ${DOH_HOST}"
       else
-        tls_cmd="openssl s_client -connect ${url_ip}:853 -servername dns.alidns.com"
+        tls_cmd="openssl s_client -connect ${url_ip}:853 -servername ${DOH_HOST}"
       fi
       if sh -c "$tls_cmd" </dev/null >/dev/null 2>&1; then
         t2=$(now_ms)
