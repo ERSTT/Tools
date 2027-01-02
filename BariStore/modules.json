@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "name": "ERSTT Modules",
   "modules": [
     {
       "id": "com.anonymous.gamemode",
