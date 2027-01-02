@@ -10,7 +10,7 @@
     },
     {
       "id": "com.erstt.gamemode.zh",
-      "name": "游戏模式与分类",
+      "name": "游戏模式与类别",
       "url": "https://raw.githubusercontent.com/ERSTT/Tools/main/BariStore/modules/GameMode_zh.bsm",
       "sha256": "8080dc5acd53dd76e2afd16f4031e8449b18b5b991e3bef1d76d58ad380721a2"
     }
