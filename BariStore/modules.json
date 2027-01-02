@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "name": "ERSTT Modules",
+  "modules": [
+    {
+      "id": "com.erstt.gamemode",
+      "name": "Game Mode & Category",
+      "url": "https://raw.githubusercontent.com/ERSTT/Tools/main/BariStore/modules/GameMode.bsm",
+      "sha256": "c18c3e01862fbae242829af273c6aa7ff8ba2dac90fb1835a0e6510cdbe66ed8"
+    },
+    {
+      "id": "com.erstt.gamemode.zh",
+      "name": "游戏模式与分类",
+      "url": "https://raw.githubusercontent.com/ERSTT/Tools/main/BariStore/modules/GameMode_zh.bsm",
+      "sha256": "8080dc5acd53dd76e2afd16f4031e8449b18b5b991e3bef1d76d58ad380721a2"
+    }
+  ]
+}
